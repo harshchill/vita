@@ -1,12 +1,13 @@
-import { Geom, Input, Math as PhaserMath, Physics } from 'phaser';
-import { GROUND_MONK_ANIMS, GROUND_MONK_KEY } from '../scenes/Preloader';
+import { Geom, Math as PhaserMath, Physics } from 'phaser';
+import { FIGHT_SOUNDS } from '../scenes/Preloader';
+import { FIGHTERS, getFighterAnims } from '../data/fighters';
 
 const STAND_HITBOX = { width: 32, height: 54 };
 const CROUCH_HITBOX = { width: 36, height: 38 };
 
 const ATTACK_CONFIGS = {
     LIGHT: {
-        animKey: 'ATTACK2',
+        animKey: 'ATTACK1',
         damage: 10,
         activeStart: 3,
         activeEnd: 7,
@@ -15,7 +16,7 @@ const ATTACK_CONFIGS = {
         knockbackY: -150
     },
     HEAVY: {
-        animKey: 'ATTACK1',
+        animKey: 'ATTACK2',
         damage: 18,
         activeStart: 2,
         activeEnd: 4,
@@ -43,18 +44,18 @@ export class Fighter extends Physics.Arcade.Sprite {
      * @param {object} [options]
      */
     constructor(scene, x, y, controls, options = {}) {
-        const textureKey = options.textureKey ?? GROUND_MONK_KEY;
+        const defaultFighter = FIGHTERS[0];
+        const textureKey = options.textureKey ?? defaultFighter.texture;
         super(scene, x, y, textureKey, 0);
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
 
         this.controls = controls;
-        this.animsMap = options.animsMap ?? GROUND_MONK_ANIMS;
+        this.animsMap = options.animsMap ?? getFighterAnims(defaultFighter);
 
         this.moveSpeed = options.moveSpeed ?? 390;
         this.jumpVelocity = options.jumpVelocity ?? -860;
-        this.fastFallSpeed = options.fastFallSpeed ?? 960;
         this.floorY = options.floorY ?? y;
 
         this.maxHp = options.maxHp ?? 100;
@@ -290,6 +291,12 @@ export class Fighter extends Physics.Arcade.Sprite {
         this.setVelocityX(0);
         this.stateName = type;
         this.play(this.animsMap[cfg.animKey], true);
+        const sound = type === 'LIGHT'
+            ? FIGHT_SOUNDS.LIGHT_SWING
+            : type === 'HEAVY'
+                ? FIGHT_SOUNDS.HEAVY_SWING
+                : FIGHT_SOUNDS.SPECIAL;
+        this.scene.playFightSound(sound);
     }
 
     exportState() {
@@ -418,6 +425,7 @@ export class Fighter extends Physics.Arcade.Sprite {
                 this.isBlocking = false;
                 this.setVelocityY(this.jumpVelocity);
                 this.setVelocityX(moveDir * this.moveSpeed);
+                this.scene.playFightSound(FIGHT_SOUNDS.JUMP);
             } else if (downDown) {
                 this.setCrouching(true);
                 this.isBlocking = true;
@@ -432,9 +440,6 @@ export class Fighter extends Physics.Arcade.Sprite {
             this.isBlocking = false;
             this.setVelocityX(moveDir * this.moveSpeed);
 
-            if (downDown && this.body.velocity.y < this.fastFallSpeed) {
-                this.setVelocityY(Math.max(this.body.velocity.y + 85, 420));
-            }
         }
 
         this.updateAnimation(onGround, moveDir);

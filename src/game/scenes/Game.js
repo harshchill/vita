@@ -1,5 +1,7 @@
 import { Geom, Input, Scene } from 'phaser';
 import { Fighter } from '../entities/Fighter';
+import { getFighter, getFighterAnims } from '../data/fighters';
+import { ANNOUNCER, FIGHT_SOUNDS } from './Preloader';
 import { peerManager } from '../net/PeerManager';
 
 const FLOOR_Y = 610;
@@ -14,8 +16,9 @@ export class Game extends Scene {
         super('Game');
     }
 
-    create() {
+    create(data = {}) {
         const { width, height } = this.scale;
+        this.sound.stopByKey(ANNOUNCER.CHOOSE_FIGHTER);
 
         this.accumulator = 0;
         this.roundNumber = 1;
@@ -29,6 +32,8 @@ export class Game extends Scene {
         this.isGuest = this.isOnline && peerManager.role === 'guest';
         this.remoteP2Input = { up: false, down: false, left: false, right: false, attack: false, heavy: false, special: false };
         this.latestNetState = null;
+        const p1Fighter = getFighter(data.p1Fighter);
+        const p2Fighter = getFighter(data.p2Fighter);
 
         this.drawArenaBackground(width, height);
 
@@ -58,12 +63,16 @@ export class Game extends Scene {
 
         this.player1 = new Fighter(this, width * 0.28, FLOOR_Y, p1Controls, {
             floorY: FLOOR_Y,
-            scale: 2.6
+            scale: 2.6,
+            textureKey: p1Fighter.texture,
+            animsMap: getFighterAnims(p1Fighter)
         });
 
         this.player2 = new Fighter(this, width * 0.72, FLOOR_Y, p2Controls, {
             floorY: FLOOR_Y,
             scale: 2.6,
+            textureKey: p2Fighter.texture,
+            animsMap: getFighterAnims(p2Fighter),
             tint: 0x88ccff,
             flipX: true
         });
@@ -82,6 +91,9 @@ export class Game extends Scene {
 
         this.createHud(width, height);
         this.setupNetworkListeners();
+        this.music = this.sound.add('arena-music', { loop: true, volume: 0.22 });
+        this.music.play();
+        this.events.once('shutdown', () => this.music.stop());
 
         this.input.keyboard.on('keydown-H', () => {
             const world = this.physics.world;
@@ -101,41 +113,33 @@ export class Game extends Scene {
     }
 
     drawArenaBackground(width, height) {
-        const gfx = this.add.graphics();
+        const tileScale = FLOOR_Y / 272;
+        this.backgroundLayers = [
+            { sprite: this.add.tileSprite(0, 0, width, FLOOR_Y, 'arena-back').setOrigin(0, 0).setTileScale(tileScale).setDepth(-3), rate: 0.015 },
+            { sprite: this.add.tileSprite(0, 0, width, FLOOR_Y, 'arena-middle').setOrigin(0, 0).setTileScale(tileScale).setDepth(-2), rate: 0.04 },
+            { sprite: this.add.tileSprite(0, 0, width, FLOOR_Y, 'arena-foreground').setOrigin(0, 0).setTileScale(tileScale).setDepth(-1), rate: 0.09 }
+        ];
 
-        gfx.fillGradientStyle(0x120c1f, 0x120c1f, 0x3b1734, 0x26122c, 1);
-        gfx.fillRect(0, 0, width, FLOOR_Y);
-
-        gfx.fillStyle(0xd9384a, 0.14);
-        gfx.fillCircle(940, 190, 128);
-        gfx.fillStyle(0xe6535c, 0.85);
-        gfx.fillCircle(940, 190, 82);
-
-        gfx.fillStyle(0x1c1026, 1);
-        gfx.fillTriangle(0, FLOOR_Y, 220, 340, 480, FLOOR_Y);
-        gfx.fillTriangle(320, FLOOR_Y, 640, 380, 960, FLOOR_Y);
-        gfx.fillTriangle(760, FLOOR_Y, 1080, 310, width + 80, FLOOR_Y);
-
-        gfx.fillStyle(0x160d1f, 0.9);
-        gfx.fillRect(150, 220, 26, FLOOR_Y - 220);
-        gfx.fillRect(1104, 220, 26, FLOOR_Y - 220);
-        gfx.fillRect(110, 235, width - 220, 18);
-
-        gfx.fillGradientStyle(0x282136, 0x282136, 0x120f1c, 0x120f1c, 1);
-        gfx.fillRect(0, FLOOR_Y, width, height - FLOOR_Y);
-
-        gfx.lineStyle(3, 0xe63946, 0.75);
-        gfx.lineBetween(0, FLOOR_Y, width, FLOOR_Y);
-
-        gfx.lineStyle(1, 0x5c4d7d, 0.35);
+        const floor = this.add.graphics().setDepth(-0.5);
+        floor.fillGradientStyle(0x282136, 0x282136, 0x120f1c, 0x120f1c, 1);
+        floor.fillRect(0, FLOOR_Y, width, height - FLOOR_Y);
+        floor.lineStyle(3, 0xe63946, 0.75);
+        floor.lineBetween(0, FLOOR_Y, width, FLOOR_Y);
+        floor.lineStyle(1, 0x5c4d7d, 0.35);
         const centerX = width / 2;
         for (let i = -6; i <= 6; i++) {
-            const topX = centerX + i * 95;
-            const bottomX = centerX + i * 155;
-            gfx.lineBetween(topX, FLOOR_Y, bottomX, height);
+            floor.lineBetween(centerX + i * 95, FLOOR_Y, centerX + i * 155, height);
         }
-        gfx.lineBetween(0, FLOOR_Y + 34, width, FLOOR_Y + 34);
-        gfx.lineBetween(0, FLOOR_Y + 76, width, FLOOR_Y + 76);
+    }
+
+    updateParallax() {
+        if (!this.player1 || !this.player2) return;
+
+        const midpoint = (this.player1.x + this.player2.x) / 2;
+        const offset = midpoint - this.scale.width / 2;
+        this.backgroundLayers.forEach(({ sprite, rate }) => {
+            sprite.tilePositionX = -offset * rate;
+        });
     }
 
     createHud(width, height) {
@@ -209,7 +213,7 @@ export class Game extends Scene {
         this.add.text(
             width / 2,
             height - 20,
-            'P1: WASD + F/G (Atk) + E (Special)  |  P2: Arrows + / . (Atk) + Shift (Special)  |  Down: Block  |  ESC: Menu',
+            'P1: A/D Move • W Jump • S Defend • F/G Attack • E Special  |  P2: Arrows + / . + Shift  |  ESC: Menu',
             {
                 fontFamily: 'Arial',
                 fontSize: 13,
@@ -251,6 +255,7 @@ export class Game extends Scene {
                 this.latestNetState = msg;
             } else if (msg.type === 'banner' && this.isGuest) {
                 this.showCenterBanner(msg.text, msg.color, msg.stroke, msg.size);
+                if (msg.soundKey) this.playAnnouncer(msg.soundKey);
                 if (msg.clearAfter) {
                     this.time.delayedCall(msg.clearAfter, () => {
                         if (this.bannerText) {
@@ -262,7 +267,9 @@ export class Game extends Scene {
             } else if (msg.type === 'match_over' && this.isGuest) {
                 this.showMatchWinner(msg.winnerName);
             } else if (msg.type === 'rematch') {
-                this.scene.restart();
+                this.scene.start('FighterSelect', { online: true });
+            } else if (msg.type === 'sfx' && this.isGuest) {
+                this.playFightSoundLocal(msg.key);
             } else if (msg.type === 'disconnected') {
                 this.showCenterBanner('OPPONENT LEFT', '#ff4d5a', '#000000', 54);
             }
@@ -282,22 +289,28 @@ export class Game extends Scene {
         this.player1.resetForRound(width * 0.28, false);
         this.player2.resetForRound(width * 0.72, true);
 
-        const label =
-            this.p1Rounds === 1 && this.p2Rounds === 1
-                ? 'FINAL ROUND'
-                : `ROUND ${this.roundNumber}`;
+        const isFinalRound = this.roundNumber === 3;
+        const label = isFinalRound ? 'FINAL ROUND' : `ROUND ${this.roundNumber}`;
+        const roundSound = isFinalRound
+            ? ANNOUNCER.FINAL_ROUND
+            : this.roundNumber === 2
+                ? ANNOUNCER.ROUND_2
+                : ANNOUNCER.ROUND_1;
 
         this.showCenterBanner(label, '#ffffff', '#000000', 76);
+        this.playAnnouncer(roundSound);
         if (this.isOnline) {
-            peerManager.send({ type: 'banner', text: label, color: '#ffffff', stroke: '#000000', size: 76 });
+            peerManager.send({ type: 'banner', text: label, color: '#ffffff', stroke: '#000000', size: 76, soundKey: roundSound });
         }
 
-        this.time.delayedCall(1000, () => {
+        const introDelay = isFinalRound ? 3700 : this.roundNumber === 2 ? 3300 : 3000;
+        this.time.delayedCall(introDelay, () => {
             if (!this.scene.isActive()) return;
             this.showCenterBanner('FIGHT!', '#ffbe0b', '#e63946', 96);
+            this.playAnnouncer(ANNOUNCER.FIGHT);
             this.roundPhase = 'FIGHT';
             if (this.isOnline) {
-                peerManager.send({ type: 'banner', text: 'FIGHT!', color: '#ffbe0b', stroke: '#e63946', size: 96, clearAfter: 650 });
+                peerManager.send({ type: 'banner', text: 'FIGHT!', color: '#ffbe0b', stroke: '#e63946', size: 96, clearAfter: 650, soundKey: ANNOUNCER.FIGHT });
             }
 
             this.time.delayedCall(650, () => {
@@ -325,9 +338,18 @@ export class Game extends Scene {
 
             const knockbackDir = attacker.x <= defender.x ? 1 : -1;
             const isSpecial = attacker.currentAttackType === 'SPECIAL';
+            const wasBlocking = defender.isBlocking;
             const hitLanded = defender.takeHit(atkData.damage, knockbackDir, isSpecial);
 
             if (hitLanded) {
+                const sound = defender.isDead
+                    ? FIGHT_SOUNDS.FINISHER
+                    : wasBlocking
+                        ? FIGHT_SOUNDS.BLOCK
+                        : isSpecial || attacker.currentAttackType === 'HEAVY'
+                            ? FIGHT_SOUNDS.HEAVY_HIT
+                            : FIGHT_SOUNDS.LIGHT_HIT;
+                this.playFightSound(sound);
                 this.cameras.main.shake(isSpecial ? 160 : 85, isSpecial ? 0.012 : 0.005);
                 if (defender.isDead) {
                     const winner = attacker === this.player1 ? 'P1' : 'P2';
@@ -370,6 +392,10 @@ export class Game extends Scene {
 
     showMatchWinner(winnerName) {
         this.roundPhase = 'MATCH_OVER';
+        const localPlayerWon = !this.isOnline || (this.isGuest
+            ? winnerName === 'PLAYER 2'
+            : winnerName === 'PLAYER 1');
+        if (localPlayerWon) this.playAnnouncer(ANNOUNCER.YOU_WIN);
         if (this.isOnline && !this.isGuest) {
             peerManager.send({ type: 'match_over', winnerName });
         }
@@ -397,11 +423,34 @@ export class Game extends Scene {
             if (this.isOnline) {
                 peerManager.send({ type: 'rematch' });
             }
-            this.scene.restart();
+            this.scene.start('FighterSelect', { online: this.isOnline });
         };
 
         this.input.once('pointerdown', restartMatch);
         this.input.keyboard.once('keydown-R', restartMatch);
+    }
+
+    playAnnouncer(key) {
+        if (key && this.cache.audio.exists(key)) {
+            this.sound.play(key, { volume: 0.9 });
+        }
+    }
+
+    playFightSound(sound) {
+        if (this.isGuest) return;
+        const key = Array.isArray(sound)
+            ? sound[Math.floor(Math.random() * sound.length)]
+            : sound;
+        this.playFightSoundLocal(key);
+        if (this.isOnline) {
+            peerManager.send({ type: 'sfx', key });
+        }
+    }
+
+    playFightSoundLocal(key) {
+        if (key && this.cache.audio.exists(key)) {
+            this.sound.play(key, { volume: 0.55 });
+        }
     }
 
     updateHudBars() {
@@ -506,5 +555,6 @@ export class Game extends Scene {
             this.fixedUpdate();
             this.accumulator -= FIXED_STEP_MS;
         }
+        this.updateParallax();
     }
 }

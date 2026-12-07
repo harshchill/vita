@@ -38,7 +38,9 @@ Once the server is running you can edit any of the files in the `src` folder. Vi
 
 ## Playing Online
 
-Open the game in both players' browsers. One player selects **Create Online Room** and shares the six-digit room code; the other selects **Join Online Room** and enters it. The room host controls Player 1 with WASD, F/G, and E. The joining player uses those same controls for Player 2.
+Open the game in both players' browsers. One player selects **Create Online Room** and shares the six-digit room code; the other selects **Join Online Room** and enters it. Both online players use A/D to move, W to jump, S to defend, F/G to attack, and E for a special move. In local versus, Player 2 uses the arrow keys to move/jump/defend, / and . to attack, and Shift for a special move.
+
+Both players choose a fighter and confirm before an online match starts. Local Versus lets you choose both fighters on the same screen. The character select announcement, round announcer, win call, combat sound effects, and arena music are loaded from `public/assets`.
 
 Online play uses PeerJS signaling and a direct WebRTC data connection between browsers. Keep the host's game open while playing. For a deployed game, serve it over HTTPS so browsers can use WebRTC outside localhost.
 

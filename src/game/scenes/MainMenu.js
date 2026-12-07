@@ -65,7 +65,7 @@ export class MainMenu extends Scene {
 
         // Local Versus
         makeButton(width / 2, 235, 340, 'LOCAL VERSUS (2P)', 0xe63946, 0xff4d5a, () => {
-            this.scene.start('Game');
+            this.scene.start('FighterSelect', { online: false });
         });
 
         // Online Create Room
@@ -98,7 +98,7 @@ export class MainMenu extends Scene {
         const off = peerManager.onMessage((msg) => {
             if (msg.type === 'connected') {
                 off();
-                this.scene.start('Game');
+                this.scene.start('FighterSelect', { online: true });
             } else if (msg.type === 'net_error') {
                 this.statusText.setColor('#ff4d5a').setText(msg.message);
             }
@@ -118,8 +118,9 @@ export class MainMenu extends Scene {
 
         this.add.text(width / 2 - 210, 530,
             'PLAYER 1 (or Online)\n' +
-            'Move / Jump:  W A D\n' +
-            'Block / Fast-Fall:  S\n' +
+            'Move:  A / D\n' +
+            'Jump:  W\n' +
+            'Defend:  S\n' +
             'Light / Heavy:  F  /  G\n' +
             'Special Move:  E',
             {
@@ -133,8 +134,9 @@ export class MainMenu extends Scene {
 
         this.add.text(width / 2 + 210, 530,
             'PLAYER 2 (Local)\n' +
-            'Move / Jump:  Arrows\n' +
-            'Block / Fast-Fall:  Down\n' +
+            'Move:  Left / Right\n' +
+            'Jump:  Up\n' +
+            'Defend:  Down\n' +
             'Light / Heavy:  /  /  .\n' +
             'Special Move:  Shift',
             {

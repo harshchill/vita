@@ -1,17 +1,48 @@
 import { Scene } from 'phaser';
+import { FIGHTERS, getFighterAnims } from '../data/fighters';
 
-export const GROUND_MONK_KEY = 'ground-monk';
-export const GROUND_MONK_ANIMS = {
-    IDLE: 'ground-monk-idle',
-    RUN: 'ground-monk-run',
-    JUMP_UP: 'ground-monk-jump-up',
-    JUMP_DOWN: 'ground-monk-jump-down',
-    CROUCH: 'ground-monk-crouch',
-    ATTACK1: 'ground-monk-attack1',
-    ATTACK2: 'ground-monk-attack2',
-    SPECIAL: 'ground-monk-special',
-    HIT: 'ground-monk-hit',
-    DEATH: 'ground-monk-death'
+export const ANNOUNCER = {
+    CHOOSE_FIGHTER: 'announcer-choose-fighter',
+    ROUND_1: 'announcer-round-1',
+    ROUND_2: 'announcer-round-2',
+    FINAL_ROUND: 'announcer-final-round',
+    YOU_WIN: 'announcer-you-win',
+    FIGHT: 'announcer-fight'
+};
+
+export const FIGHT_SOUNDS = {
+    LIGHT_SWING: ['sfx-punch-short-1', 'sfx-punch-short-2'],
+    HEAVY_SWING: ['sfx-kick-short-1', 'sfx-kick-short-2'],
+    SPECIAL: ['sfx-fire-punch', 'sfx-somersault'],
+    JUMP: 'sfx-somersault',
+    LIGHT_HIT: ['sfx-body-hit-small', 'sfx-face-hit-small'],
+    HEAVY_HIT: ['sfx-body-hit-large', 'sfx-face-hit-large'],
+    BLOCK: ['sfx-block-small', 'sfx-block-medium'],
+    FINISHER: ['sfx-body-finisher', 'sfx-face-finisher']
+};
+
+const AUDIO_ASSETS = {
+    [ANNOUNCER.CHOOSE_FIGHTER]: 'sounds/announcer/01. Choose Your Fighter.wav',
+    [ANNOUNCER.ROUND_1]: 'sounds/announcer/09. Round 1.wav',
+    [ANNOUNCER.ROUND_2]: 'sounds/announcer/10. Round 2.wav',
+    [ANNOUNCER.FINAL_ROUND]: 'sounds/announcer/13. Final Round.wav',
+    [ANNOUNCER.YOU_WIN]: 'sounds/announcer/23. You Win.wav',
+    [ANNOUNCER.FIGHT]: 'sounds/announcer/24. Fight.wav',
+    'sfx-punch-short-1': 'sounds/effects/punch_short_whoosh_16.wav',
+    'sfx-punch-short-2': 'sounds/effects/punch_short_whoosh_30.wav',
+    'sfx-kick-short-1': 'sounds/effects/kick_short_whoosh_12.wav',
+    'sfx-kick-short-2': 'sounds/effects/kick_short_whoosh_23.wav',
+    'sfx-fire-punch': 'sounds/effects/fire_punch_02.wav',
+    'sfx-somersault': 'sounds/effects/somersault_01.wav',
+    'sfx-body-hit-small': 'sounds/effects/body_hit_small_11.wav',
+    'sfx-face-hit-small': 'sounds/effects/face_hit_small_01.wav',
+    'sfx-body-hit-large': 'sounds/effects/body_hit_large_32.wav',
+    'sfx-face-hit-large': 'sounds/effects/face_hit_Large_20.wav',
+    'sfx-block-small': 'sounds/effects/block_small_69.wav',
+    'sfx-block-medium': 'sounds/effects/block_medium_09.wav',
+    'sfx-body-finisher': 'sounds/effects/body_hit_finisher_23.wav',
+    'sfx-face-finisher': 'sounds/effects/face_hit_finisher_19.wav',
+    'arena-music': 'background/music/cyberpunk-street.ogg'
 };
 
 export class Preloader extends Scene
@@ -49,42 +80,47 @@ export class Preloader extends Scene
         this.load.setPath('assets');
 
         this.load.image('logo', 'logo.png');
-        this.load.spritesheet(
-            GROUND_MONK_KEY,
-            'fighters/ground-monk/ground_monk_FREE_v1.3-SpriteSheet_288x128.png',
-            { frameWidth: 288, frameHeight: 128 }
-        );
+        this.load.image('arena-back', 'background/Version 2/Layers/back.png');
+        this.load.image('arena-middle', 'background/Version 2/Layers/middle.png');
+        this.load.image('arena-foreground', 'background/Version 2/Layers/foreground-empty.png');
+        FIGHTERS.forEach((fighter) => {
+            this.load.spritesheet(fighter.texture, fighter.sheet, { frameWidth: 288, frameHeight: 128 });
+        });
+        Object.entries(AUDIO_ASSETS).forEach(([key, path]) => this.load.audio(key, path));
     }
 
     create ()
     {
-        const cols = 25;
-        const animDefs = [
-            { key: GROUND_MONK_ANIMS.IDLE, row: 0, count: 6, frameRate: 8, repeat: -1 },
-            { key: GROUND_MONK_ANIMS.RUN, row: 1, count: 8, frameRate: 14, repeat: -1 },
-            { key: GROUND_MONK_ANIMS.JUMP_UP, row: 2, count: 3, frameRate: 10, repeat: -1 },
-            { key: GROUND_MONK_ANIMS.JUMP_DOWN, row: 3, count: 3, frameRate: 10, repeat: -1 },
-            { key: GROUND_MONK_ANIMS.CROUCH, row: 10, count: 6, frameRate: 10, repeat: 0 },
-            { key: GROUND_MONK_ANIMS.ATTACK1, row: 4, count: 6, frameRate: 16, repeat: 0 },
-            { key: GROUND_MONK_ANIMS.ATTACK2, row: 5, count: 12, frameRate: 18, repeat: 0 },
-            { key: GROUND_MONK_ANIMS.SPECIAL, row: 7, count: 25, frameRate: 20, repeat: 0 },
-            { key: GROUND_MONK_ANIMS.HIT, row: 11, count: 6, frameRate: 14, repeat: 0 },
-            { key: GROUND_MONK_ANIMS.DEATH, row: 13, count: 18, frameRate: 14, repeat: 0 }
-        ];
+        const frameRates = {
+            idle: 8,
+            run: 14,
+            jumpUp: 10,
+            jumpDown: 10,
+            light: 18,
+            heavy: 16,
+            special: 20,
+            crouch: 10,
+            hit: 14,
+            death: 14
+        };
 
-        animDefs.forEach(({ key, row, count, frameRate, repeat }) => {
-            if (!this.anims.exists(key)) {
-                const start = row * cols;
-                this.anims.create({
-                    key,
-                    frames: this.anims.generateFrameNumbers(GROUND_MONK_KEY, {
-                        start,
-                        end: start + count - 1
-                    }),
-                    frameRate,
-                    repeat
-                });
-            }
+        FIGHTERS.forEach((fighter) => {
+            const anims = getFighterAnims(fighter);
+            Object.entries(fighter.animations).forEach(([name, [row, count]]) => {
+                const key = anims[name];
+                if (!this.anims.exists(key)) {
+                    const start = row * fighter.columns;
+                    this.anims.create({
+                        key,
+                        frames: this.anims.generateFrameNumbers(fighter.texture, {
+                            start,
+                            end: start + count - 1
+                        }),
+                        frameRate: frameRates[name],
+                        repeat: name === 'idle' || name === 'run' ? -1 : 0
+                    });
+                }
+            });
         });
 
         //  Move to the MainMenu. You could also swap this for a Scene Transition, such as a camera fade.
